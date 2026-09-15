@@ -14,4 +14,4 @@ rm -f .venv/bin/snapdoc
 printf '#!/bin/sh\nexec "$(dirname "$0")/python" "$(dirname "$0")/../../snapdoc.py" "$@"\n' > .venv/bin/snapdoc
 chmod +x .venv/bin/snapdoc snapdoc.py
 echo "CLI: .venv/bin/snapdoc <source> [--format markdown|text] [--lang eng] [-o out.md]"
-echo "UI:  .venv/bin/streamlit run ui.py"
+echo "UI:  .venv/bin/streamlit run app.py"

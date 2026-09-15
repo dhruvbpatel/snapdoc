@@ -1,0 +1,3 @@
+# Strictly local parsing via LiteParse; no cloud services
+
+The original concept named Firecrawl and implied a cloud vision parser (LlamaParse). We decided all parsing runs locally through LiteParse — Rust core with bundled Tesseract OCR and native image→PDF conversion. Drivers: no API keys, no cost, and photos never leave the machine. Accepted trade-off: lower accuracy than vision-LLM cloud parsers on hard photos (glare, handwriting, dense tables, cursive). Firecrawl's cloud URL→markdown service is rejected for the same reason; anything requiring network egress is out of scope by principle, not by accident.

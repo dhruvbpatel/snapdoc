@@ -6,7 +6,7 @@ from pathlib import Path
 from liteparse import LiteParse
 
 
-def parse(source, fmt="markdown", lang="eng"):
+def parse(source, fmt="markdown", lang="eng") -> str:
     parser = LiteParse(output_format=fmt, image_mode="off", ocr_language=lang)
     return parser.parse(str(source)).text
 

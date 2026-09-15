@@ -70,7 +70,7 @@ Extract Markdown from a local file:
 .venv/bin/snapdoc path/to/image.jpg
 ```
 
-The Markdown text is written to stdout. Detect failure by exit code, not by parsing stdout: `0` is success, `1` is a runtime failure (the reason is the single line on stderr), `2` is invalid usage (bad arguments, usage text on stderr). On failure stdout is empty.
+The Markdown text is written to stdout. Detect failure by exit code, not by parsing stdout: `0` is success, `1` is a runtime failure (the reason is the single line on stderr), `2` is invalid usage (bad arguments, usage text on stderr). On failure stdout is empty. Note that the underlying LiteParse engine prints timing lines to stderr even on success, so stderr content is not a success/failure signal — rely on the exit code.
 
 Request plain text instead of Markdown:
 
@@ -81,7 +81,7 @@ Request plain text instead of Markdown:
 SnapDoc is strictly local and parses only local files. If your Source is a remote URL, fetch it to a local file first:
 
 ```sh
-curl -L -o page.pdf https://example.com/page.pdf
+curl -L -o page.pdf https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf
 .venv/bin/snapdoc page.pdf
 ```
 
@@ -105,7 +105,7 @@ If nothing is found in the Source, the page shows a warning suggesting better li
 
 ## Troubleshooting
 
-- **Empty output but exit code 0** — OCR found nothing readable. Common causes: glare, blur, out-of-focus photos, handwriting, or text that is too small. Retake the photo with even light and a steady camera, or try a higher-resolution Source.
+- **Empty output but exit code 0** — OCR found nothing readable (with the default Markdown format you still get an empty code fence on stdout — a few bytes — rather than byte-empty output). Common causes: glare, blur, out-of-focus photos, handwriting, or text that is too small. Retake the photo with even light and a steady camera, or try a higher-resolution Source.
 - **Wrong characters for non-English text** — set the OCR language with `--lang` (CLI) or the language input (web UI), using a Tesseract language code: `fra` (French), `deu` (German), `spa` (Spanish), etc. The default is `eng`.
 - **Large images parse slowly** — high-resolution photos and multi-page PDFs take noticeably longer. Downscale the image before parsing if speed matters more than fidelity.
 - **Garbled text from photos of screens** — the moiré effect from photographing a display degrades recognition. Parse the original file or a screenshot instead of a photo of a screen.

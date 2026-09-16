@@ -109,3 +109,7 @@ If nothing is found in the Source, the page shows a warning suggesting better li
 - **Wrong characters for non-English text** — set the OCR language with `--lang` (CLI) or the language input (web UI), using a Tesseract language code: `fra` (French), `deu` (German), `spa` (Spanish), etc. The default is `eng`.
 - **Large images parse slowly** — high-resolution photos and multi-page PDFs take noticeably longer. Downscale the image before parsing if speed matters more than fidelity.
 - **Garbled text from photos of screens** — the moiré effect from photographing a display degrades recognition. Parse the original file or a screenshot instead of a photo of a screen.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

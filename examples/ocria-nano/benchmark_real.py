@@ -20,8 +20,7 @@ from markdown_it import MarkdownIt
 from PIL import Image
 from rapidfuzz.distance import Levenshtein
 
-from benchmark import BACKENDS
-from ocr_profile import DPI, PAGE_WORKERS, profile_subprocess
+from ocr_profile import BACKENDS, DPI, PAGE_WORKERS, profile_subprocess
 
 
 HERE = Path(__file__).resolve().parent

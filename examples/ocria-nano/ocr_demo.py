@@ -2,38 +2,20 @@
 """Run an OCR smoke test or convert a PDF to Markdown with LiteParse."""
 
 import argparse
-from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+import json
 from http.client import HTTPException
 from pathlib import Path
-from shutil import copyfileobj
-from tempfile import TemporaryDirectory
-from urllib.parse import unquote, urlsplit
-from urllib.request import urlopen
+from time import perf_counter
 
 from liteparse import LiteParse, ParseError
 from PIL import Image, ImageDraw, ImageFont
 
+from ocr_profile import BACKENDS, BACKEND_NAMES, DPI, compare_pdfs
+from pdf_source import open_pdf, status
+
 
 SAMPLE_TITLE = "Warehouse Inventory Report"
 SAMPLE_ROW = "| Shipping labels | Shelf C | 36 |"
-
-
-@contextmanager
-def download_pdf(url: str) -> Iterator[Path]:
-    """Fetch an explicitly supplied URL into a disposable local file."""
-    with TemporaryDirectory(prefix="snapdoc-ocr-") as directory:
-        pdf = Path(directory) / "remote.pdf"
-        with urlopen(url, timeout=30) as response, pdf.open("wb") as target:
-            header = response.read(1024)
-            if b"%PDF-" not in header:
-                raise ValueError("URL did not return a PDF")
-            target.write(header)
-            copyfileobj(response, target)
-            length = response.headers.get("Content-Length", "")
-            if length.isascii() and length.isdecimal() and target.tell() != int(length):
-                raise OSError("incomplete PDF download")
-        yield pdf
 
 
 def create_sample_scan(path: Path) -> None:
@@ -65,58 +47,75 @@ def create_sample_scan(path: Path) -> None:
         page.save(path, format="PDF", resolution=150)
 
 
+def check_smoke_output(markdown: str, backend: str) -> None:
+    words = " ".join(markdown.casefold().split())
+    if SAMPLE_TITLE.casefold() not in words:
+        raise RuntimeError("OCR did not recover the expected sample title")
+    if backend == "ocria-nano":
+        if SAMPLE_ROW.casefold() not in words:
+            raise RuntimeError("OCR did not recover the expected Markdown table row")
+        print("PASS: OCRia Nano recovered the sample title and Markdown table row")
+    else:
+        print("PASS: Tesseract recovered the sample title")
+
+
 def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("pdf", nargs="?", help="Local PDF path or HTTP(S) URL. Omit for the smoke test.")
+    cli.add_argument("--backend", choices=(*BACKENDS, "both"), default="ocria-nano")
+    cli.add_argument("--runs", type=int, help="Timed runs per backend with --backend both (default: 3)")
     cli.add_argument("-o", "--output-dir", type=Path, default=Path("output"), help="Default: output")
     args = cli.parse_args()
+    if args.runs is not None and (args.runs < 1 or args.backend != "both"):
+        cli.error("--runs requires a positive integer and --backend both")
 
     smoke_test = args.pdf is None
-    source = args.pdf if args.pdf is not None else str(args.output_dir / "sample-scan.pdf")
-    remote = source.lower().startswith(("http://", "https://"))
-
+    source = args.output_dir / "sample-scan.pdf" if smoke_test else args.pdf
     try:
-        if remote:
-            url_path = unquote(urlsplit(source).path).replace("\\", "/")
-            stem = Path(url_path.rsplit("/", 1)[-1]).stem.strip(". ") or "document"
-            local_source = download_pdf(source)
-        else:
-            pdf = Path(source)
-            if not smoke_test and (pdf.suffix.lower() != ".pdf" or not pdf.is_file()):
-                cli.error(f"expected an existing PDF file, got {pdf}")
-            stem = pdf.stem
-            local_source = nullcontext(pdf)
-        markdown_path = args.output_dir / f"{stem}.md"
-        args.output_dir.mkdir(parents=True, exist_ok=True)
         if smoke_test:
-            create_sample_scan(pdf)
-            with LiteParse(ocr_enabled=False, output_format="text", quiet=True) as baseline:
-                if baseline.parse(str(pdf)).text.strip():
-                    raise RuntimeError("Expected the sample PDF to have an empty text layer")
-            print("PASS: no text extracted with OCR disabled")
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            create_sample_scan(source)
+        with open_pdf(source) as pdf:
+            status(f"PDF loaded {pdf.name} ({pdf.stat().st_size:,} bytes)")
+            if smoke_test:
+                with LiteParse(ocr_enabled=False, output_format="text", quiet=True) as baseline:
+                    if baseline.parse(str(pdf)).text.strip():
+                        raise RuntimeError("Expected the sample PDF to have an empty text layer")
+                print("PASS: no text extracted with OCR disabled")
 
-        with local_source as local_pdf, LiteParse(
-            ocr_enabled=True,
-            ocr_backend="ocria-nano",
-            output_format="markdown",
-            image_mode="off",
-            num_workers=1,
-            quiet=True,
-        ) as parser:
-            markdown = parser.parse(str(local_pdf)).text
-
-        if smoke_test:
-            words = " ".join(markdown.casefold().split())
-            if SAMPLE_TITLE.casefold() not in words or SAMPLE_ROW.casefold() not in words:
-                raise RuntimeError("OCR did not recover the expected sample title and table row")
-            print("PASS: OCRia Nano recovered the sample title and Markdown table row")
-
-        markdown_path.write_text(markdown, encoding="utf-8")
+            if args.backend == "both":
+                profile = compare_pdfs(
+                    [pdf], runs=args.runs or 3, warmup=True, output_dir=args.output_dir,
+                    keep_headers_footers=False,
+                )
+                for result in profile["backends"].values():
+                    result["files"][0]["pdf"] = pdf.name
+                timings_path = args.output_dir / "timings.json"
+                timings_path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
+                if smoke_test:
+                    markdown_path = args.output_dir / "ocria-nano" / f"{pdf.stem}.md"
+                    check_smoke_output(markdown_path.read_text(encoding="utf-8"), "ocria-nano")
+                print(f"Wrote both Markdown outputs under {args.output_dir} and timings to {timings_path}")
+            else:
+                status(f"Running {BACKEND_NAMES[args.backend]} on {pdf.name}")
+                with LiteParse(
+                    ocr_enabled=True, ocr_backend=args.backend, output_format="markdown",
+                    image_mode="off", dpi=DPI, num_workers=1, quiet=True,
+                ) as parser:
+                    started = perf_counter()
+                    result = parser.parse(str(pdf))
+                    elapsed = perf_counter() - started
+                status(f"Parsed {len(result.pages)}/{result.total_pages} pages in {elapsed:.3f} s")
+                if smoke_test:
+                    check_smoke_output(result.text, args.backend)
+                args.output_dir.mkdir(parents=True, exist_ok=True)
+                markdown_path = args.output_dir / f"{pdf.stem}.md"
+                markdown_path.write_text(result.text, encoding="utf-8")
+                print(f"Wrote {markdown_path}")
+    except argparse.ArgumentTypeError as error:
+        cli.error(str(error))
     except (OSError, HTTPException, ParseError, RuntimeError, ValueError) as error:
-        label = "remote PDF" if remote else source
-        cli.exit(1, f"Error processing {label}: {error}\n")
-
-    print(f"Wrote {markdown_path}")
+        cli.exit(1, f"Error processing PDF: {error}\n")
 
 
 if __name__ == "__main__":

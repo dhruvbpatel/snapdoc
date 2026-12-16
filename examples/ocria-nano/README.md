@@ -80,6 +80,17 @@ python ocr_demo.py \
 cat ./results/warehouse-scan.md
 ```
 
+### Compare both backends on the same PDF
+
+Use `--backend both` with a local path or a direct PDF URL. The demo downloads a URL once, reports when the PDF is ready, and shows when each LiteParse backend starts and finishes. Both runs use the same local PDF, 250 DPI, and one page worker. Download time and the warmup parse are outside the timings.
+
+```sh
+PDF_URL='https://raw.githubusercontent.com/dhruvbpatel/snapdoc/refs/heads/ocria-nano-ssh-demo/examples/ocria-nano/fixtures/warehouse-scan.pdf'
+python ocr_demo.py "$PDF_URL" --backend both --runs 3 -o ./results
+```
+
+The comparison prints median parse times side by side and writes `results/timings.json` with every timing, page counts, output size, and peak parser memory. The Markdown files are under `results/ocria-nano/` and `results/tesseract/`. Use `--backend tesseract` for a single Tesseract run. The default is a single OCRia Nano run.
+
 ## 5. Benchmark OCRia Nano against Tesseract
 
 ### Real documents and accuracy report
@@ -98,11 +109,11 @@ The report gives character error rate (CER), word error rate (WER), table grid a
 
 ### Profile your own PDFs
 
-Run both backends on your own files with the model cache from step 2. The terminal shows the runtime for each document and peak memory for each backend. The JSON adds source and parsed page counts, input bytes, output characters and UTF-8 bytes, and individual timings.
+Run both backends on your own PDF paths or URLs with the model cache from step 2. The terminal shows the runtime for each document and peak memory for each backend. The JSON adds source and parsed page counts, input bytes, output characters and UTF-8 bytes, and individual timings.
 
 ```sh
 python ocr_profile.py --backend both --runs 3 --warmup -o ./results \
-  '/path/to/first.pdf' '/path/to/second.pdf' > profile.json
+  '/path/to/first.pdf' "$PDF_URL" > profile.json
 ```
 
 The default is one timed run per file without a warmup, so the first file includes model loading if it happens during parsing. `--max-pages` sets the processed-page limit per file. `--num-workers` sets the number of page workers and `--dpi` controls rendering resolution. [Application sizing and parser limits](BENCHMARK.md#application-sizing-and-limits)
@@ -124,10 +135,10 @@ diff -u output/benchmark/tesseract/warehouse-scan.md output/benchmark/ocria-nano
 
 The script prints median parse time in seconds after one untimed parse per file and backend. Both backends use 250 DPI and one page worker. Phrase counts are spot checks that ignore punctuation and case. The table check expects a specific row with its columns preserved. The Markdown files under `output/benchmark/` are available for a closer comparison. A `diff` exit code of `1` means the Markdown files differ.
 
-To compare timings and Markdown on your own PDF, pass its path to the same script. The bundled fixtures supply the reference phrases for scoring.
+To compare timings and Markdown on your own PDF, pass its path or URL to the same script. The bundled fixtures supply the reference phrases for scoring.
 
 ```sh
-python benchmark.py --runs 3 my-scan.pdf
+python benchmark.py --runs 3 "$PDF_URL" -o ./benchmark-results
 ```
 
 ## Edit the scripts

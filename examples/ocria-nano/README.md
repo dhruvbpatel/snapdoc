@@ -73,6 +73,22 @@ python -m json.tool output/my-scan.json | head -60
 
 ## 5. Benchmark OCRia Nano against Tesseract
 
+### Real documents and accuracy report
+
+From this directory, with the virtual environment and model cache from step 2, install the benchmark dependencies once and run the benchmark.
+
+```sh
+python -m pip install --only-binary=:all: -r requirements-benchmark.txt
+python benchmark_real.py --runs 3
+cat output/real-benchmark/report.md
+```
+
+The first run downloads about 49 MB of source images and annotations into `.benchmark-data/`. It uses eight annotated OmniDocBench pages, covering multi-column prose, a blurry scan, an illustrated page, ruled and borderless tables, merged cells, and pages with multiple tables. The runner converts the page images to PDFs and saves them in `output/real-benchmark/pdfs/`. Use `python benchmark_real.py --offline --runs 3` to rerun from the cache. [Dataset and scoring methodology](BENCHMARK.md)
+
+The report gives character error rate (CER), word error rate (WER), table grid and cell F1, per-page time, and pages per second. `results.json` contains per-run timings and the underlying counts in metric order. Text counts are `[edits, reference length]`. Table counts are `[matches, reference cells, predicted cells]`. Both backends' Markdown files are linked from `report.md`.
+
+### Bundled smoke-test PDFs
+
 Three original PDFs are checked into `fixtures/` with [expected phrases and table content](fixtures/expected.json).
 
 | PDF | What it exercises |

@@ -1,0 +1,55 @@
+{
+  "repository": "opendatalab/OmniDocBench",
+  "revision": "aa1ee96d106dbe53d0ae59474d75c6e6d9b53fec",
+  "annotations_sha256": "a45cd84b04ad8b793e775089640e6b681209abea33ead54c1828ddca35fae496",
+  "pages": [
+    {
+      "id": "academic-two-column",
+      "kind": "text",
+      "image": "page-bd9166d9-2c1a-4e3c-87f3-717e2474c77e.png",
+      "sha256": "556c0034afe8d5c7b1d4294c654b095e59ccef6293cd76131d78eb20ced5419c"
+    },
+    {
+      "id": "newspaper-three-column",
+      "kind": "text",
+      "image": "newspaper_2a6b4fa088699701a6fa9ccecfb5c25d_10.jpg",
+      "sha256": "55ac57e573ff05d630cba3c47402bf65ff671f87e3fb74dd278ffa3b373ee470"
+    },
+    {
+      "id": "blurry-exam-scan",
+      "kind": "text",
+      "image": "exam_paper_2004-2019上海高考英语听力原文和答案_page_010.png",
+      "sha256": "628e197f69dd34bea8a0166d327d23ea3afe7037980392353268d5db268f4a02"
+    },
+    {
+      "id": "illustrated-magazine",
+      "kind": "text",
+      "image": "jiaocaineedrop_Chap11.pdf_10.jpg",
+      "sha256": "119288827ebafa222fe7d58a00d336f0a02dfcbe9d64eac0ed7352986c0ccb15"
+    },
+    {
+      "id": "ruled-table",
+      "kind": "table",
+      "image": "jiaocaineedrop_chap02.pdf_16.jpg",
+      "sha256": "be11ff0d4655ffff8100dde8691a147c0e9d36bb1eaeeec91e715965be9fc9e6"
+    },
+    {
+      "id": "borderless-table",
+      "kind": "table",
+      "image": "docstructbench_llm-raw-the-eye-o.O-TraneGuide.pdf_7.jpg",
+      "sha256": "509bf65fb7c3846e9fb5e38b01164b4c6b7b0a69546666d9d40fc63f072f3558"
+    },
+    {
+      "id": "merged-financial-table",
+      "kind": "table",
+      "image": "yanbaor2_ey-global-fintech-adoption-index.pdf_30.jpg",
+      "sha256": "9e5e1307e23035768da3c71c37d2f85ad4a08ccc892d0126b8b1795a9cf442e5"
+    },
+    {
+      "id": "multiple-tables",
+      "kind": "table",
+      "image": "docstructbench_llm-raw-the-eye-o.O-TFT-Traveller.pdf_6.jpg",
+      "sha256": "e8af8ed46edaf6da97c86f0fe4161c16661a52901abd9020b83d5479e31edace"
+    }
+  ]
+}

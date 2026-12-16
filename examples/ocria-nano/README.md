@@ -85,7 +85,18 @@ cat output/real-benchmark/report.md
 
 The first run downloads about 49 MB of source images and annotations into `.benchmark-data/`. It uses eight annotated OmniDocBench pages, covering multi-column prose, a blurry scan, an illustrated page, ruled and borderless tables, merged cells, and pages with multiple tables. The runner converts the page images to PDFs and saves them in `output/real-benchmark/pdfs/`. Use `python benchmark_real.py --offline --runs 3` to rerun from the cache. [Dataset and scoring methodology](BENCHMARK.md)
 
-The report gives character error rate (CER), word error rate (WER), table grid and cell F1, per-page time, and pages per second. `results.json` contains per-run timings and the underlying counts in metric order. Text counts are `[edits, reference length]`. Table counts are `[matches, reference cells, predicted cells]`. Both backends' Markdown files are linked from `report.md`.
+The report gives character error rate (CER), word error rate (WER), table grid and cell F1, a side-by-side runtime for each PDF, pages per second, and peak resident memory for each backend. `results.json` contains every timing, the input and output sizes, and the underlying counts in metric order. Text counts are `[edits, reference length]`. Table counts are `[matches, reference cells, predicted cells]`. Both backends' Markdown files are linked from `report.md`.
+
+### Profile your own PDFs
+
+Run both backends on your own files with the model cache from step 2. The terminal shows the runtime for each document and peak memory for each backend. The JSON adds source and parsed page counts, input bytes, output characters and UTF-8 bytes, and individual timings.
+
+```sh
+python ocr_profile.py --backend both --runs 3 --warmup -o ./results \
+  '/path/to/first.pdf' '/path/to/second.pdf' > profile.json
+```
+
+The default is one timed run per file without a warmup, so the first file includes model loading if it happens during parsing. `--max-pages` sets the processed-page limit per file. `--num-workers` sets the number of page workers and `--dpi` controls rendering resolution. [Application sizing and parser limits](BENCHMARK.md#application-sizing-and-limits)
 
 ### Bundled smoke-test PDFs
 

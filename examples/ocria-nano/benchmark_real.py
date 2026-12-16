@@ -11,23 +11,20 @@ import tempfile
 import unicodedata
 from importlib.metadata import version
 from pathlib import Path
-from statistics import median
-from time import perf_counter
 from urllib.parse import quote
 from urllib.request import urlopen
 
-from liteparse import LiteParse, ParseError, models
+from liteparse import models
 from lxml import html
 from markdown_it import MarkdownIt
 from PIL import Image
 from rapidfuzz.distance import Levenshtein
 
 from benchmark import BACKENDS
+from ocr_profile import DPI, PAGE_WORKERS, profile_subprocess
 
 
 HERE = Path(__file__).resolve().parent
-DPI = 250
-PAGE_WORKERS = 1
 LONG_EDGE_INCHES = 11.7
 MARKDOWN = MarkdownIt("commonmark").enable("table")
 
@@ -164,8 +161,8 @@ def write_report(report_dir, report):
         f"{DPI} DPI, {PAGE_WORKERS} page worker, one warmup and {report['runs']} timed runs per page and backend.",
         f"[OmniDocBench dataset revision](https://huggingface.co/datasets/{report['dataset']}/tree/{report['revision']})",
         "",
-        "| Backend | CER ↓ | WER ↓ | Grid F1 ↑ | Cell F1 ↑ | Pages/s ↑ |",
-        "| --- | ---: | ---: | ---: | ---: | ---: |",
+        "| Backend | CER ↓ | WER ↓ | Grid F1 ↑ | Cell F1 ↑ | Pages/s ↑ | Peak RSS (MiB) ↓ |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for backend in BACKENDS:
         summary = report["summary"][backend]
@@ -173,14 +170,26 @@ def write_report(report_dir, report):
         wer = percentage(summary["words"])
         grid = percentage(summary["grid"], f1=True)
         cells = percentage(summary["cells"], f1=True)
-        lines.append(f"| {backend} | {cer} | {wer} | {grid} | {cells} | {summary['pages_per_second']:.2f} |")
+        peak = summary["peak_rss_mib"]
+        peak_text = f"{peak:.1f}" if peak is not None else "—"
+        lines.append(f"| {backend} | {cer} | {wer} | {grid} | {cells} | {summary['pages_per_second']:.2f} | {peak_text} |")
 
     lines += [
         "", "CER/WER cover the prose pages in the benchmark. Grid and cell F1 cover the table pages.",
         "F1 credits exact cell positions and spans. Cell F1 also requires exact nonblank text.",
-        "Pages/s uses the sum of per-page parse medians. These are local subset scores.", "",
-        "## Per-page results", "",
-        "| Page | Backend output | Median s | CER | WER | Grid F1 | Cell F1 |",
+        "Pages/s uses the sum of per-page parse medians. These are local subset scores.",
+        "Peak RSS is the most resident RAM used by the isolated parser process across all files.", "",
+        "## Runtime by PDF", "",
+        "| PDF | OCRia Nano median (s) | Tesseract median (s) |",
+        "| --- | ---: | ---: |",
+    ]
+    by_backend = {backend: [row for row in report["pages"] if row["backend"] == backend] for backend in BACKENDS}
+    for ocria, tesseract in zip(*(by_backend[backend] for backend in BACKENDS), strict=True):
+        lines.append(f"| [{ocria['id']}]({ocria['pdf']}) | {ocria['median_seconds']:.3f} | {tesseract['median_seconds']:.3f} |")
+
+    lines += [
+        "", "## Per-page accuracy and output size", "",
+        "| Page | Backend output | CER | WER | Grid F1 | Cell F1 | Markdown chars |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in report["pages"]:
@@ -190,7 +199,7 @@ def write_report(report_dir, report):
         cells = percentage(row.get("cells"), f1=True)
         lines.append(
             f"| [{row['id']}]({row['pdf']}) | [{row['backend']}]({row['markdown']}) | "
-            f"{row['median_seconds']:.3f} | {cer} | {wer} | {grid} | {cells} |"
+            f"{cer} | {wer} | {grid} | {cells} | {row['markdown_characters']} |"
         )
 
     (report_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -211,34 +220,25 @@ def run(args):
     summary = {}
     for backend in BACKENDS:
         output = args.output_dir / backend
-        output.mkdir(parents=True, exist_ok=True)
+        profile = profile_subprocess(
+            backend, [pdf for _, pdf, _, _ in documents],
+            runs=args.runs, warmup=True, output_dir=output,
+        )
         results = []
-        with LiteParse(
-            ocr_enabled=True, ocr_backend=backend, ocr_language="eng",
-            output_format="markdown", image_mode="off", keep_headers_footers=True,
-            dpi=DPI, num_workers=PAGE_WORKERS, quiet=True,
-        ) as parser:
-            for case, pdf, source, reference in documents:
-                print(f"Running {backend} on {case['id']}", flush=True)
-                parser.parse(str(pdf))
-                timings = []
-                for _ in range(args.runs):
-                    started = perf_counter()
-                    markdown = parser.parse(str(pdf)).text
-                    timings.append(perf_counter() - started)
-
-                markdown_path = output / f"{case['id']}.md"
-                markdown_path.write_text(markdown, encoding="utf-8")
-                metrics = score(case["kind"], reference, markup(MARKDOWN.render(markdown)))
-                results.append({
-                    "id": case["id"], "backend": backend, "kind": case["kind"], "source": source,
-                    "pdf": pdf.relative_to(args.output_dir).as_posix(),
-                    "markdown": markdown_path.relative_to(args.output_dir).as_posix(),
-                    "timings_seconds": timings, "median_seconds": median(timings), **metrics,
-                })
+        for (case, pdf, source, reference), file_profile in zip(documents, profile["files"], strict=True):
+            markdown_path = output / f"{case['id']}.md"
+            markdown = markdown_path.read_text(encoding="utf-8")
+            metrics = score(case["kind"], reference, markup(MARKDOWN.render(markdown)))
+            results.append({
+                **file_profile, **metrics,
+                "id": case["id"], "backend": backend, "kind": case["kind"], "source": source,
+                "pdf": pdf.relative_to(args.output_dir).as_posix(),
+                "markdown": markdown_path.relative_to(args.output_dir).as_posix(),
+            })
 
         summary[backend] = {key: combine(results, key) for key in ("characters", "words", "grid", "cells")}
         summary[backend]["pages_per_second"] = len(results) / sum(row["median_seconds"] for row in results)
+        summary[backend]["peak_rss_mib"] = profile["peak_rss_mib"]
         rows.extend(results)
 
     write_report(args.output_dir, {
@@ -260,7 +260,7 @@ def main():
         cli.error("--runs must be at least 1")
     try:
         run(args)
-    except (OSError, ParseError, RuntimeError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         cli.exit(1, f"Benchmark failed: {error}\n")
 
 

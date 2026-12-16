@@ -14,7 +14,7 @@ Run the remaining setup commands on the Linux host. On Ubuntu 22.04 or newer and
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y git python3 python3-venv ca-certificates curl
+sudo apt-get install -y git python3 python3-venv ca-certificates curl less
 ```
 
 Clone the branch that contains the demo. `git rev-parse --short HEAD` prints the revision to record with benchmark results.
@@ -49,7 +49,7 @@ When reconnecting, `cd ~/snapdoc/examples/ocria-nano`, activate `.venv`, and exp
 
 ```sh
 python ocr_demo.py
-cat output/sample-scan.md
+less -N output/sample-scan.md
 ```
 
 The script creates `output/sample-scan.pdf` with one image-only page. It checks that the page yields no text with OCR disabled, then explicitly enables OCRia Nano and checks for the report title and the Markdown row `| Shipping labels | Shelf C | 36 |`. It exits nonzero if either check fails.
@@ -66,9 +66,9 @@ Run these commands on the Linux host. The JSON output includes page text and tex
 
 ```sh
 python ocr_demo.py my-scan.pdf
-cat output/my-scan.md
+less -N output/my-scan.md
 lit parse my-scan.pdf --ocr-backend ocria-nano --num-workers 1 --format json -o output/my-scan.json
-python -m json.tool output/my-scan.json | head -60
+python -m json.tool output/my-scan.json | less -N
 ```
 
 You can also pass a direct HTTP or HTTPS URL. The script downloads the PDF to a temporary file, parses it locally, and writes the Markdown under `-o`. The output filename uses the last segment of the URL path and ignores query parameters.
@@ -77,7 +77,7 @@ You can also pass a direct HTTP or HTTPS URL. The script downloads the PDF to a 
 python ocr_demo.py \
   'https://raw.githubusercontent.com/dhruvbpatel/snapdoc/refs/heads/ocria-nano-ssh-demo/examples/ocria-nano/fixtures/warehouse-scan.pdf' \
   -o ./results
-cat ./results/warehouse-scan.md
+less -N ./results/warehouse-scan.md
 ```
 
 ### Compare both backends on the same PDF
@@ -91,7 +91,63 @@ python ocr_demo.py "$PDF_URL" --backend both --runs 3 -o ./results
 
 The comparison prints median parse times side by side and writes `results/timings.json` with every timing, page counts, output size, and peak parser memory. The Markdown files are under `results/ocria-nano/` and `results/tesseract/`. Use `--backend tesseract` for a single Tesseract run. The default is a single OCRia Nano run.
 
-## 5. Benchmark OCRia Nano against Tesseract
+### Parse only selected pages
+
+`--pages` accepts 1-based PDF page positions, inclusive ranges, or a comma-separated mix. It works with a local path or URL and with a single backend or `--backend both`. Omit it to process all pages up to LiteParse's configured limit. The comparison JSON lists the actual source page numbers processed. [LiteParse page selection](https://developers.llamaindex.ai/liteparse/cli-reference/#lit-parse)
+
+```sh
+# Page 1 from a local PDF
+python ocr_demo.py my-scan.pdf --pages 1 -o output/page-1
+
+# Pages 2 through 4 and page 7 from a multipage PDF
+python ocr_demo.py my-scan.pdf --pages '2-4,7' -o output/selected-pages
+
+# Page 1 using Tesseract only
+python ocr_demo.py my-scan.pdf --pages 1 --backend tesseract -o output/tesseract-page-1
+
+# Page 1 from a URL, with the same page timed on both backends
+python ocr_demo.py "$PDF_URL" --pages 1 --backend both --runs 3 -o output/url-page-1
+```
+
+Use a separate output folder per page selection if you want to keep earlier results for that PDF. A selection that matches no pages exits with an error.
+
+## 5. Read long output over SSH
+
+Open the saved file in `less` to scroll and search without printing it all at once. `-N` displays line numbers. Add `-S` for wide tables and use the left and right arrows to scroll horizontally. [less manual](https://man7.org/linux/man-pages/man1/less.1.html)
+
+```sh
+less -N output/my-scan.md
+less -NS results/ocria-nano/warehouse-scan.md results/tesseract/warehouse-scan.md
+```
+
+| Key in `less` | Action |
+| --- | --- |
+| `Space` / `b` | Move forward / back one screen |
+| `j` / `k` | Move down / up one line |
+| `g` / `G` | Jump to the start / end |
+| `120g` | Jump to line 120 |
+| `/invoice` then Enter | Search forward for `invoice` |
+| `n` / `N` | Repeat the search in the same / opposite direction |
+| `:n` / `:p` | Open the next / previous file when you passed both backend outputs |
+| `h` | Show the built-in shortcuts |
+| `q` | Quit and return to the shell |
+
+`Space` moves by terminal screens. To jump by original PDF page number, send LiteParse's plain-text output to the pager. It includes headings such as `--- Page 7 ---`. Type `/^--- Page 7 ---$` and press Enter to jump to page 7. [LiteParse CLI formats](https://developers.llamaindex.ai/liteparse/cli-reference/#lit-parse)
+
+```sh
+# All page headings from a local PDF
+lit parse my-scan.pdf --ocr-backend ocria-nano --format text --quiet | less -N
+
+# The same view, limited to selected pages
+lit parse my-scan.pdf --ocr-backend ocria-nano --format text --quiet \
+  --target-pages '2-4,7' | less -N
+
+# Page 1 from a URL
+curl -fL "$PDF_URL" | lit parse --ocr-backend ocria-nano --format text --quiet \
+  --target-pages 1 - | less -N
+```
+
+## 6. Benchmark OCRia Nano against Tesseract
 
 ### Real documents and accuracy report
 
@@ -100,7 +156,7 @@ From this directory, with the virtual environment and model cache from step 2, i
 ```sh
 python -m pip install --only-binary=:all: -r requirements-benchmark.txt
 python benchmark_real.py --runs 3
-cat output/real-benchmark/report.md
+less -N output/real-benchmark/report.md
 ```
 
 The first run downloads about 49 MB of source images and annotations into `.benchmark-data/`. It uses eight annotated OmniDocBench pages, covering multi-column prose, a blurry scan, an illustrated page, ruled and borderless tables, merged cells, and pages with multiple tables. The runner converts the page images to PDFs and saves them in `output/real-benchmark/pdfs/`. Use `python benchmark_real.py --offline --runs 3` to rerun from the cache. [Dataset and scoring methodology](BENCHMARK.md)
@@ -114,9 +170,12 @@ Run both backends on your own PDF paths or URLs with the model cache from step 2
 ```sh
 python ocr_profile.py --backend both --runs 3 --warmup -o ./results \
   '/path/to/first.pdf' "$PDF_URL" > profile.json
+
+python ocr_profile.py "$PDF_URL" --pages 1 --backend both --runs 3 --warmup \
+  -o output/profile-page-1 > profile-page-1.json
 ```
 
-The default is one timed run per file without a warmup, so the first file includes model loading if it happens during parsing. `--max-pages` sets the processed-page limit per file. `--num-workers` sets the number of page workers and `--dpi` controls rendering resolution. [Application sizing and parser limits](BENCHMARK.md#application-sizing-and-limits)
+The default is one timed run per file without a warmup, so the first file includes model loading if it happens during parsing. `--pages` selects source page positions and `--max-pages` caps the number processed per file. `--num-workers` sets the number of page workers and `--dpi` controls rendering resolution. [Application sizing and parser limits](BENCHMARK.md#application-sizing-and-limits)
 
 ### Bundled smoke-test PDFs
 
@@ -139,6 +198,15 @@ To compare timings and Markdown on your own PDF, pass its path or URL to the sam
 
 ```sh
 python benchmark.py --runs 3 "$PDF_URL" -o ./benchmark-results
+python benchmark.py --runs 3 --pages 1 "$PDF_URL" -o ./benchmark-page-1
+```
+
+To keep the timing table and progress messages in separate files, redirect stdout and stderr and read either one in `less`.
+
+```sh
+python benchmark.py --runs 3 --pages 1 "$PDF_URL" -o ./benchmark-page-1 \
+  > benchmark-summary.txt 2> benchmark-progress.txt
+less -N benchmark-summary.txt
 ```
 
 ## Edit the scripts

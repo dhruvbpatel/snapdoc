@@ -13,7 +13,7 @@ from time import perf_counter
 from liteparse import LiteParse, ParseError
 
 from ocr_profile import BACKENDS, BACKEND_NAMES, DPI, PAGE_WORKERS
-from pdf_source import open_pdf, status
+from pdf_source import add_pages_option, open_pdf, parse_pdf, status
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -23,22 +23,22 @@ def normalize(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 
-def benchmark(inputs, fixtures, runs, output_root):
+def benchmark(inputs, fixtures, runs, output_root, target_pages=None):
     print(f"{'Backend':<12}  {'Median (s)':>10}  {'Phrases':>7}  {'Table row':>9}  PDF", flush=True)
     for backend in BACKENDS:
         output_dir = output_root / backend
         output_dir.mkdir(parents=True, exist_ok=True)
         with LiteParse(
             ocr_enabled=True, ocr_backend=backend, output_format="markdown",
-            image_mode="off", dpi=DPI, num_workers=PAGE_WORKERS, quiet=True,
+            image_mode="off", dpi=DPI, num_workers=PAGE_WORKERS, target_pages=target_pages, quiet=True,
         ) as parser:
             for pdf in inputs:
                 status(f"Running {BACKEND_NAMES[backend]} on {pdf.name}")
-                parser.parse(str(pdf))  # Warm the backend and this document before timing.
+                parse_pdf(parser, pdf, target_pages)  # Warm the backend and this document before timing.
                 timings = []
                 for _ in range(runs):
                     started = perf_counter()
-                    result = parser.parse(str(pdf))
+                    result = parse_pdf(parser, pdf, target_pages)
                     timings.append(perf_counter() - started)
 
                 reference = fixtures.get(pdf, {})
@@ -60,6 +60,7 @@ def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("pdfs", nargs="*", help="Local PDF paths or HTTP(S) URLs (default: bundled benchmark PDFs)")
     cli.add_argument("--runs", type=int, default=3, help="Timed runs per PDF and backend (default: 3)")
+    add_pages_option(cli)
     cli.add_argument("-o", "--output-dir", type=Path, default=Path("output/benchmark"))
     args = cli.parse_args()
     if args.runs < 1:
@@ -74,7 +75,7 @@ def main() -> None:
                 cli.error("use distinct PDF filenames so their outputs can be compared")
             for pdf in inputs:
                 status(f"PDF loaded {pdf.name} ({pdf.stat().st_size:,} bytes)")
-            benchmark(inputs, fixtures, args.runs, args.output_dir)
+            benchmark(inputs, fixtures, args.runs, args.output_dir, target_pages=args.target_pages)
     except argparse.ArgumentTypeError as error:
         cli.error(str(error))
     except (OSError, HTTPException, ParseError, RuntimeError, ValueError) as error:

@@ -13,7 +13,7 @@ from time import perf_counter
 
 from liteparse import LiteParse, ParseError
 
-from pdf_source import open_pdf, status
+from pdf_source import add_pages_option, open_pdf, parse_pdf, status
 
 
 DPI = 250
@@ -51,18 +51,19 @@ def profile(args):
     with LiteParse(
         ocr_enabled=True, ocr_backend=args.backend, ocr_language="eng",
         output_format="markdown", image_mode="off", keep_headers_footers=not args.strip_headers_footers,
-        dpi=args.dpi, num_workers=args.num_workers, max_pages=args.max_pages, quiet=True,
+        dpi=args.dpi, num_workers=args.num_workers, max_pages=args.max_pages,
+        target_pages=args.target_pages, quiet=True,
     ) as parser:
         for pdf in args.pdfs:
             status(f"Running {BACKEND_NAMES[args.backend]} on {pdf.name}")
             if args.warmup:
-                parser.parse(str(pdf))
+                parse_pdf(parser, pdf, args.target_pages)
 
             timings = []
             for _ in range(args.runs):
                 result = None
                 started = perf_counter()
-                result = parser.parse(str(pdf))
+                result = parse_pdf(parser, pdf, args.target_pages)
                 timings.append(perf_counter() - started)
 
             markdown_bytes = result.text.encode("utf-8")
@@ -76,6 +77,7 @@ def profile(args):
             rows.append({
                 "pdf": str(pdf), "pdf_bytes": pdf.stat().st_size,
                 "source_pages": result.total_pages, "parsed_pages": len(result.pages),
+                "parsed_page_numbers": [page.page_num for page in result.pages],
                 "markdown_characters": len(result.text), "markdown_utf8_bytes": len(markdown_bytes),
                 "timings_seconds": timings, "median_seconds": median_seconds,
                 "process_peak_rss_mib": peak_rss_mib(),
@@ -84,6 +86,7 @@ def profile(args):
 
     return {
         "backend": args.backend, "dpi": args.dpi, "page_workers": args.num_workers,
+        "target_pages": args.target_pages,
         "max_pages_per_file": args.max_pages, "warmup_per_file": args.warmup, "runs_per_file": args.runs,
         "files_processed": len(rows), "peak_rss_mib": peak_rss_mib(), "files": rows,
     }
@@ -91,7 +94,7 @@ def profile(args):
 
 def profile_subprocess(
     backend, pdfs, *, runs, dpi=DPI, num_workers=PAGE_WORKERS,
-    max_pages=MAX_PAGES, warmup=False, output_dir=None, keep_headers_footers=True,
+    max_pages=MAX_PAGES, warmup=False, output_dir=None, keep_headers_footers=True, target_pages=None,
 ):
     command = [
         sys.executable, str(Path(__file__).resolve()), "--backend", backend,
@@ -104,6 +107,8 @@ def profile_subprocess(
         command.append("--strip-headers-footers")
     if output_dir is not None:
         command.extend(("--output-dir", str(output_dir)))
+    if target_pages is not None:
+        command.extend(("--pages", target_pages))
     command.append("--")
     command.extend(str(pdf) for pdf in pdfs)
     process = subprocess.run(command, stdout=subprocess.PIPE, text=True)
@@ -114,14 +119,14 @@ def profile_subprocess(
 
 def compare_pdfs(
     pdfs, *, runs, dpi=DPI, num_workers=PAGE_WORKERS,
-    max_pages=MAX_PAGES, warmup=False, output_dir=None, keep_headers_footers=True,
+    max_pages=MAX_PAGES, warmup=False, output_dir=None, keep_headers_footers=True, target_pages=None,
 ):
     profiles = {
         backend: profile_subprocess(
             backend, pdfs, runs=runs, dpi=dpi, num_workers=num_workers,
             max_pages=max_pages, warmup=warmup,
             output_dir=output_dir / backend if output_dir is not None else None,
-            keep_headers_footers=keep_headers_footers,
+            keep_headers_footers=keep_headers_footers, target_pages=target_pages,
         )
         for backend in BACKENDS
     }
@@ -145,6 +150,7 @@ def main():
     cli.add_argument("--dpi", type=int, default=DPI)
     cli.add_argument("--num-workers", type=int, default=PAGE_WORKERS)
     cli.add_argument("--max-pages", type=int, default=MAX_PAGES, help="Limit processed pages per PDF (default: 1000)")
+    add_pages_option(cli)
     cli.add_argument("-o", "--output-dir", type=Path, help="Also write the parsed Markdown to this folder")
     args = cli.parse_args()
     if min(args.runs, args.dpi, args.num_workers, args.max_pages) < 1:
@@ -159,7 +165,7 @@ def main():
                 result = compare_pdfs(
                     args.pdfs, runs=args.runs, dpi=args.dpi, num_workers=args.num_workers,
                     max_pages=args.max_pages, warmup=args.warmup, output_dir=args.output_dir,
-                    keep_headers_footers=not args.strip_headers_footers,
+                    keep_headers_footers=not args.strip_headers_footers, target_pages=args.target_pages,
                 )
                 profiles = result["backends"].values()
             else:

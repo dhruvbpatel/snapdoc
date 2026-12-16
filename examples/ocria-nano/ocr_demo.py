@@ -11,7 +11,7 @@ from liteparse import LiteParse, ParseError
 from PIL import Image, ImageDraw, ImageFont
 
 from ocr_profile import BACKENDS, BACKEND_NAMES, DPI, compare_pdfs
-from pdf_source import open_pdf, status
+from pdf_source import add_pages_option, open_pdf, parse_pdf, status
 
 
 SAMPLE_TITLE = "Warehouse Inventory Report"
@@ -64,6 +64,7 @@ def main() -> None:
     cli.add_argument("pdf", nargs="?", help="Local PDF path or HTTP(S) URL. Omit for the smoke test.")
     cli.add_argument("--backend", choices=(*BACKENDS, "both"), default="ocria-nano")
     cli.add_argument("--runs", type=int, help="Timed runs per backend with --backend both (default: 3)")
+    add_pages_option(cli)
     cli.add_argument("-o", "--output-dir", type=Path, default=Path("output"), help="Default: output")
     args = cli.parse_args()
     if args.runs is not None and (args.runs < 1 or args.backend != "both"):
@@ -86,7 +87,7 @@ def main() -> None:
             if args.backend == "both":
                 profile = compare_pdfs(
                     [pdf], runs=args.runs or 3, warmup=True, output_dir=args.output_dir,
-                    keep_headers_footers=False,
+                    keep_headers_footers=False, target_pages=args.target_pages,
                 )
                 for result in profile["backends"].values():
                     result["files"][0]["pdf"] = pdf.name
@@ -100,10 +101,10 @@ def main() -> None:
                 status(f"Running {BACKEND_NAMES[args.backend]} on {pdf.name}")
                 with LiteParse(
                     ocr_enabled=True, ocr_backend=args.backend, output_format="markdown",
-                    image_mode="off", dpi=DPI, num_workers=1, quiet=True,
+                    image_mode="off", dpi=DPI, num_workers=1, target_pages=args.target_pages, quiet=True,
                 ) as parser:
                     started = perf_counter()
-                    result = parser.parse(str(pdf))
+                    result = parse_pdf(parser, pdf, args.target_pages)
                     elapsed = perf_counter() - started
                 status(f"Parsed {len(result.pages)}/{result.total_pages} pages in {elapsed:.3f} s")
                 if smoke_test:

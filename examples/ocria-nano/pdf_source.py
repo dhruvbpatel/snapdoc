@@ -15,6 +15,20 @@ def status(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
 
 
+def add_pages_option(cli: argparse.ArgumentParser) -> None:
+    cli.add_argument(
+        "--pages", "--target-pages", dest="target_pages", metavar="PAGES",
+        help='1-based PDF pages or ranges, such as "1" or "2-4,7" (default: all pages)',
+    )
+
+
+def parse_pdf(parser, pdf: Path, target_pages: str | None = None):
+    result = parser.parse(str(pdf))
+    if target_pages is not None and not result.pages:
+        raise ValueError(f"no pages matching {target_pages!r} in {pdf.name} ({result.total_pages} source pages)")
+    return result
+
+
 @contextmanager
 def open_pdf(source: str | Path) -> Iterator[Path]:
     location = str(source)

@@ -71,6 +71,15 @@ lit parse my-scan.pdf --ocr-backend ocria-nano --num-workers 1 --format json -o 
 python -m json.tool output/my-scan.json | head -60
 ```
 
+You can also pass a direct HTTP or HTTPS URL. The script downloads the PDF to a temporary file, parses it locally, and writes the Markdown under `-o`. The output filename uses the last segment of the URL path and ignores query parameters.
+
+```sh
+python ocr_demo.py \
+  'https://raw.githubusercontent.com/dhruvbpatel/snapdoc/refs/heads/ocria-nano-ssh-demo/examples/ocria-nano/fixtures/warehouse-scan.pdf' \
+  -o ./results
+cat ./results/warehouse-scan.md
+```
+
 ## 5. Benchmark OCRia Nano against Tesseract
 
 ### Real documents and accuracy report

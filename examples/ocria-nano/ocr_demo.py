@@ -2,7 +2,14 @@
 """Run an OCR smoke test or convert a PDF to Markdown with LiteParse."""
 
 import argparse
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
+from http.client import HTTPException
 from pathlib import Path
+from shutil import copyfileobj
+from tempfile import TemporaryDirectory
+from urllib.parse import unquote, urlsplit
+from urllib.request import urlopen
 
 from liteparse import LiteParse, ParseError
 from PIL import Image, ImageDraw, ImageFont
@@ -10,6 +17,23 @@ from PIL import Image, ImageDraw, ImageFont
 
 SAMPLE_TITLE = "Warehouse Inventory Report"
 SAMPLE_ROW = "| Shipping labels | Shelf C | 36 |"
+
+
+@contextmanager
+def download_pdf(url: str) -> Iterator[Path]:
+    """Fetch an explicitly supplied URL into a disposable local file."""
+    with TemporaryDirectory(prefix="snapdoc-ocr-") as directory:
+        pdf = Path(directory) / "remote.pdf"
+        with urlopen(url, timeout=30) as response, pdf.open("wb") as target:
+            header = response.read(1024)
+            if b"%PDF-" not in header:
+                raise ValueError("URL did not return a PDF")
+            target.write(header)
+            copyfileobj(response, target)
+            length = response.headers.get("Content-Length", "")
+            if length.isascii() and length.isdecimal() and target.tell() != int(length):
+                raise OSError("incomplete PDF download")
+        yield pdf
 
 
 def create_sample_scan(path: Path) -> None:
@@ -43,20 +67,26 @@ def create_sample_scan(path: Path) -> None:
 
 def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("pdf", nargs="?", type=Path, help="PDF to parse. Omit for the smoke test.")
+    cli.add_argument("pdf", nargs="?", help="Local PDF path or HTTP(S) URL. Omit for the smoke test.")
     cli.add_argument("-o", "--output-dir", type=Path, default=Path("output"), help="Default: output")
     args = cli.parse_args()
 
     smoke_test = args.pdf is None
-    if smoke_test:
-        pdf = args.output_dir / "sample-scan.pdf"
-    else:
-        pdf = args.pdf
-        if pdf.suffix.lower() != ".pdf" or not pdf.is_file():
-            cli.error(f"expected an existing PDF file, got {pdf}")
+    source = args.pdf if args.pdf is not None else str(args.output_dir / "sample-scan.pdf")
+    remote = source.lower().startswith(("http://", "https://"))
 
-    markdown_path = args.output_dir / f"{pdf.stem}.md"
     try:
+        if remote:
+            url_path = unquote(urlsplit(source).path).replace("\\", "/")
+            stem = Path(url_path.rsplit("/", 1)[-1]).stem.strip(". ") or "document"
+            local_source = download_pdf(source)
+        else:
+            pdf = Path(source)
+            if not smoke_test and (pdf.suffix.lower() != ".pdf" or not pdf.is_file()):
+                cli.error(f"expected an existing PDF file, got {pdf}")
+            stem = pdf.stem
+            local_source = nullcontext(pdf)
+        markdown_path = args.output_dir / f"{stem}.md"
         args.output_dir.mkdir(parents=True, exist_ok=True)
         if smoke_test:
             create_sample_scan(pdf)
@@ -65,7 +95,7 @@ def main() -> None:
                     raise RuntimeError("Expected the sample PDF to have an empty text layer")
             print("PASS: no text extracted with OCR disabled")
 
-        with LiteParse(
+        with local_source as local_pdf, LiteParse(
             ocr_enabled=True,
             ocr_backend="ocria-nano",
             output_format="markdown",
@@ -73,7 +103,7 @@ def main() -> None:
             num_workers=1,
             quiet=True,
         ) as parser:
-            markdown = parser.parse(str(pdf)).text
+            markdown = parser.parse(str(local_pdf)).text
 
         if smoke_test:
             words = " ".join(markdown.casefold().split())
@@ -82,8 +112,9 @@ def main() -> None:
             print("PASS: OCRia Nano recovered the sample title and Markdown table row")
 
         markdown_path.write_text(markdown, encoding="utf-8")
-    except (OSError, ParseError, RuntimeError, ValueError) as error:
-        cli.exit(1, f"Error processing {pdf}: {error}\n")
+    except (OSError, HTTPException, ParseError, RuntimeError, ValueError) as error:
+        label = "remote PDF" if remote else source
+        cli.exit(1, f"Error processing {label}: {error}\n")
 
     print(f"Wrote {markdown_path}")
 

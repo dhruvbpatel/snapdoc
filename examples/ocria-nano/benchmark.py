@@ -14,6 +14,7 @@ from liteparse import LiteParse, ParseError
 
 from ocr_profile import BACKENDS, BACKEND_NAMES, DPI, PAGE_WORKERS
 from pdf_source import add_pages_option, open_pdf, parse_pdf, status
+from terminal_report import print_table
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -24,7 +25,7 @@ def normalize(text: str) -> str:
 
 
 def benchmark(inputs, fixtures, runs, output_root, target_pages=None):
-    print(f"{'Backend':<12}  {'Median (s)':>10}  {'Phrases':>7}  {'Table row':>9}  PDF", flush=True)
+    rows = []
     for backend in BACKENDS:
         output_dir = output_root / backend
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -53,7 +54,11 @@ def benchmark(inputs, fixtures, runs, output_root, target_pages=None):
                     table_score = "yes" if row.casefold() in lines else "no"
 
                 (output_dir / f"{pdf.stem}.md").write_text(result.text, encoding="utf-8")
-                print(f"{backend:<12}  {median(timings):>10.3f}  {phrase_score:>7}  {table_score:>9}  {pdf.name}", flush=True)
+                median_seconds = f"{median(timings):.3f}"
+                status(f"Finished {pdf.name} with {BACKEND_NAMES[backend]} in {median_seconds} s median")
+                rows.append((pdf.name, backend, median_seconds, phrase_score, table_score))
+
+    print_table(("PDF", "Backend", "Median (s)", "Phrases", "Table row"), rows, right=(2, 3))
 
 
 def main() -> None:

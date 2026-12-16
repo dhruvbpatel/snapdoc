@@ -156,12 +156,26 @@ From this directory, with the virtual environment and model cache from step 2, i
 ```sh
 python -m pip install --only-binary=:all: -r requirements-benchmark.txt
 python benchmark_real.py --runs 3
-less -N output/real-benchmark/report.md
+python terminal_report.py output/real-benchmark/results.json | less
 ```
 
 The first run downloads about 49 MB of source images and annotations into `.benchmark-data/`. It uses eight annotated OmniDocBench pages, covering multi-column prose, a blurry scan, an illustrated page, ruled and borderless tables, merged cells, and pages with multiple tables. The runner converts the page images to PDFs and saves them in `output/real-benchmark/pdfs/`. Use `python benchmark_real.py --offline --runs 3` to rerun from the cache. [Dataset and scoring methodology](BENCHMARK.md)
 
 The report gives character error rate (CER), word error rate (WER), table grid and cell F1, a side-by-side runtime for each PDF, pages per second, and peak resident memory for each backend. `results.json` contains every timing, the input and output sizes, and the underlying counts in metric order. Text counts are `[edits, reference length]`. Table counts are `[matches, reference cells, predicted cells]`. Both backends' Markdown files are linked from `report.md`.
+
+### Fit the report to your terminal
+
+The benchmark and comparison tables size their columns to the terminal. Long names wrap, and very narrow windows show each row as a list of fields. `terminal_report.py` formats saved JSON without running OCR again. Use `COLUMNS` to override the width if you are piping or redirecting output.
+
+```sh
+# Reopen the real benchmark in a 60-column view
+COLUMNS=60 python terminal_report.py output/real-benchmark/results.json | less
+
+# Reopen the timing report from ocr_demo.py --backend both
+python terminal_report.py results/timings.json | less
+```
+
+The **median** is the middle time after sorting the measured runs. If the timed runs were `0.18`, `0.20`, and `0.62` seconds, the median is `0.20` seconds. With an even number of runs, it is the average of the two middle times. The warmed benchmark leaves the untimed warmup out of this calculation.
 
 ### Profile your own PDFs
 

@@ -21,6 +21,7 @@ from PIL import Image
 from rapidfuzz.distance import Levenshtein
 
 from ocr_profile import BACKENDS, DPI, PAGE_WORKERS, profile_subprocess
+from terminal_report import benchmark_summary_rows, percentage, print_benchmark_report
 
 
 HERE = Path(__file__).resolve().parent
@@ -139,14 +140,6 @@ def score(kind, reference, document):
     }
 
 
-def percentage(counts, f1=False):
-    if not counts:
-        return "—"
-    numerator = counts[0] * (2 if f1 else 1)
-    denominator = sum(counts[1:])
-    return f"{100 * numerator / denominator:.1f}%" if denominator else "—"
-
-
 def combine(results, metric):
     counts = [row[metric] for row in results if metric in row]
     return [sum(values) for values in zip(*counts)]
@@ -163,15 +156,7 @@ def write_report(report_dir, report):
         "| Backend | CER ↓ | WER ↓ | Grid F1 ↑ | Cell F1 ↑ | Pages/s ↑ | Peak RSS (MiB) ↓ |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for backend in BACKENDS:
-        summary = report["summary"][backend]
-        cer = percentage(summary["characters"])
-        wer = percentage(summary["words"])
-        grid = percentage(summary["grid"], f1=True)
-        cells = percentage(summary["cells"], f1=True)
-        peak = summary["peak_rss_mib"]
-        peak_text = f"{peak:.1f}" if peak is not None else "—"
-        lines.append(f"| {backend} | {cer} | {wer} | {grid} | {cells} | {summary['pages_per_second']:.2f} | {peak_text} |")
+    lines.extend(f"| {' | '.join(row)} |" for row in benchmark_summary_rows(report))
 
     lines += [
         "", "CER/WER cover the prose pages in the benchmark. Grid and cell F1 cover the table pages.",
@@ -203,7 +188,7 @@ def write_report(report_dir, report):
 
     (report_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (report_dir / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print("\n".join(lines[:11]))
+    print_benchmark_report(report)
     print(f"\nFull report: {report_dir / 'report.md'}")
 
 

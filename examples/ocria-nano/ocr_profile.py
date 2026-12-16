@@ -14,6 +14,7 @@ from time import perf_counter
 from liteparse import LiteParse, ParseError
 
 from pdf_source import add_pages_option, open_pdf, parse_pdf, status
+from terminal_report import print_profile_report
 
 
 DPI = 250
@@ -130,13 +131,8 @@ def compare_pdfs(
         )
         for backend in BACKENDS
     }
-    print(f"\n{'OCRia Nano (s)':>15}  {'Tesseract (s)':>15}  PDF", file=sys.stderr)
-    for ocria, tesseract in zip(*(profiles[backend]["files"] for backend in BACKENDS), strict=True):
-        print(f"{ocria['median_seconds']:>15.3f}  {tesseract['median_seconds']:>15.3f}  {Path(ocria['pdf']).name}", file=sys.stderr)
-    for backend, result in profiles.items():
-        peak = result["peak_rss_mib"]
-        if peak is not None:
-            print(f"{backend} peak RSS: {peak:.1f} MiB", file=sys.stderr)
+    print(file=sys.stderr)
+    print_profile_report(profiles, file=sys.stderr)
     return {"backends": profiles}
 
 

@@ -85,6 +85,10 @@ curl -L -o page.pdf https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pd
 .venv/bin/snapdoc page.pdf
 ```
 
+## OCRia Nano on Linux over SSH
+
+Run a local OCR smoke test, parse a PDF, or compare OCRia Nano and Tesseract using the bundled benchmark PDFs. Follow the [OCRia Nano walkthrough](examples/ocria-nano/README.md).
+
 ## Web UI
 
 From the repo root:

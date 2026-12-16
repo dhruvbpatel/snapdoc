@@ -1,0 +1,12 @@
+{
+  "warehouse-scan.pdf": {
+    "phrases": ["Warehouse Inventory Report", "Stock count for the north warehouse", "Blue notebooks", "Packing tape", "Shipping labels", "Total inventory count: 72 units"],
+    "markdown_row": "| Shipping labels | Shelf C | 36 |"
+  },
+  "faded-receipt.pdf": {
+    "phrases": ["Cedar Street Books", "Receipt 04821", "Field Guide", "Pocket Atlas", "Card payment", "Thank you for shopping locally"]
+  },
+  "shipping-note.pdf": {
+    "phrases": ["Shipping Note", "Order SN-1042", "Deliver to North Warehouse", "Three cartons sealed for ground transport", "Handle with care"]
+  }
+}
